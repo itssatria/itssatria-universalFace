@@ -1,25 +1,27 @@
 # itssatria-universalFace
 
-Single-subject face embedding prototype for ComfyUI.
+Face identity reference conditioning for ComfyUI.
 
-**Status: prototype, not feature complete.** The node extracts a face embedding and attaches it to the model, but identity injection into attention layers is not implemented yet. Generated images do not yet preserve the reference identity. Model auto-download is also not implemented.
+**Status: Flux2 Klein path implemented, Z-Image planned next.** The node crops the reference face and attaches it to Flux2 Klein conditioning as a native `reference_latents` entry. It does not train or inject a separate face embedding adapter. Identity quality depends on Flux2 Klein's reference conditioning. The Flux2 path has been written against the ComfyUI Flux2 implementation but has not been run end to end in this repository yet.
 
 [Status](#status) | [Installation](#installation) | [Usage](#usage) | [Architecture](#architecture) | [Troubleshooting](#troubleshooting)
 
 ## Status
 
-What works today:
+Implemented for Flux2 Klein:
 
-- Extracts a 512-dimensional face embedding from a reference image with InsightFace.
-- Detects a rough model architecture label (`FLUX`, `TRANSFORMER`, `SDXL`, `SD15`, or `UNKNOWN`).
-- Routes the embedding through a prototype adapter that stores it on `model._face_embedding`.
-- Returns a `MODEL` and `CONDITIONING` output so the node can be wired into a workflow for testing.
+- Detects the largest face in `reference_image` with InsightFace and crops a square around it.
+- Resizes the crop to `reference_size` (1024 pixels by default).
+- Encodes the crop with the supplied `vae`.
+- Tokenizes and encodes `prompt` with the supplied `clip`.
+- Appends the encoded crop to the conditioning as `reference_latents`.
+- Returns the original `model` and the updated `conditioning`.
 
-What is not implemented yet:
+Not implemented yet:
 
-- Attention-layer identity injection. The adapters in `router.py` are placeholders.
-- Working model auto-download. Place model files manually as described below.
-- Verified identity preservation across Flux, SDXL, SD15, or transformer models.
+- Z-Image reference conditioning. The router detects Z-Image models and raises a clear `NotImplementedError`.
+- Attention-layer face embedding injection. The old PuLID placeholder path has been removed.
+- Model auto-download. Place InsightFace files manually as described below.
 
 ## Installation
 
@@ -31,80 +33,77 @@ What is not implemented yet:
    pip install -r itssatria-universalFace/requirements.txt
    ```
 
-3. Place the model files manually. Auto-download is not implemented.
-
-   InsightFace `buffalo_l` files go in:
+3. Place the InsightFace `buffalo_l` files manually. Auto-download is not implemented.
 
    ```text
-   itssatria-universalFace/models/insightface/buffalo_l/
+   itssatria-universalFace/models/insightface/models/buffalo_l/
    ```
 
-   The face reader expects `det_10g.onnx` and `w600k_r50.onnx` in that folder. Get them from the upstream InsightFace project.
-
-   PuLID files go in:
+   Required files in that folder:
 
    ```text
-   itssatria-universalFace/models/pulid/
+   det_10g.onnx
+   w600k_r50.onnx
    ```
 
-   Expected file names:
-
-   ```text
-   itssatria-universalFace/models/pulid/pulid_flux_v0.9.0.safetensors
-   itssatria-universalFace/models/pulid/pulid_sdxl_v0.9.0.safetensors
-   ```
-
-   Get them from the upstream PuLID project.
+   Get them from the upstream InsightFace project.
 
 4. Restart ComfyUI.
 
 ## Usage
 
-Add the node `itssatria - Universal Face (Prototype)` from the `itssatria/Face` category.
+Add the node `itssatria - Universal Face (Flux2 Klein Reference)` from the `itssatria/Face` category.
 
-Inputs:
+Required inputs:
 
 | Input | Type | Notes |
 | --- | --- | --- |
-| `reference_image` | `IMAGE` | Reference photo used for face embedding extraction. |
-| `prompt` | `STRING` | Text prompt for generation. Currently unused by the prototype adapters. |
-| `model` | `MODEL` | Loaded diffusion model. |
-| `clip` | `CLIP` | Text encoder. |
-| `identity_weight` | `FLOAT` | Scales the stored embedding passed to the prototype adapter. |
-| `negative_prompt` | `STRING` | Optional negative prompt. Not yet used downstream. |
+| `reference_image` | `IMAGE` | Reference photo containing one face. The first image in the batch is used. |
+| `prompt` | `STRING` | Generation prompt. |
+| `model` | `MODEL` | Flux2 Klein model. Used for architecture detection and passed through unchanged. |
+| `clip` | `CLIP` | Flux2 Klein text encoder. |
+| `vae` | `VAE` | Flux2 VAE used to encode the face crop. |
+
+Optional inputs:
+
+| Input | Type | Default | Notes |
+| --- | --- | --- | --- |
+| `use_face_crop` | `BOOLEAN` | `True` | Detect and crop the largest face. Disable for a pre-cropped reference image. |
+| `crop_margin` | `FLOAT` | `0.6` | Extra margin around the face box as a fraction of its size. |
+| `reference_size` | `INT` | `1024` | Square reference size in pixels. Must be divisible by 16. |
 
 Outputs:
 
-- `model`: the model object with `_face_embedding` attached in the prototype path.
-- `conditioning`: the conditioning returned by the adapter, or a basic fallback when the adapter returns `None`.
+- `model`: the input model, unchanged. It is passed through so the node can sit inline between the model loader and the sampler.
+- `conditioning`: the encoded prompt with `reference_latents` appended.
 
-Because attention injection is not implemented, this node does not yet change generated faces. Treat it as a wiring and embedding-extraction prototype.
+Wire the `conditioning` output to the positive conditioning input of the sampler. Use a separate `CLIPTextEncode` node for any negative conditioning.
 
 ## Architecture
 
 | File | Responsibility |
 | --- | --- |
-| `__init__.py` | Registers the node and creates local model folders. No network downloads are attempted. |
-| `nodes.py` | Defines `UniversalFacePromptNode`, its inputs, and its outputs. |
-| `face_reader.py` | Loads InsightFace `buffalo_l` and extracts the face embedding. |
-| `router.py` | Detects an architecture label and runs the prototype adapter. |
+| `__init__.py` | Registers the node and creates the local InsightFace model folder. |
+| `nodes.py` | Defines `UniversalFacePromptNode` and its inputs and outputs. |
+| `face_reader.py` | Loads InsightFace `buffalo_l`, detects faces, crops the reference image, and keeps the embedding helpers. |
+| `router.py` | Detects the model architecture and builds Flux2 Klein reference conditioning. |
 
-Architecture detection returns a label such as `FLUX`, `TRANSFORMER`, `SDXL`, `SD15`, or `UNKNOWN`. All routes currently call the same prototype adapter family. The `TRANSFORMER`, `SDXL`, and `SD15` adapters delegate to the Flux prototype path.
+Architecture detection reads `model.model.model_config.unet_config["image_model"]`. Flux2 Klein reports `flux2`. Z-Image reports `lumina2`, `zimage_pixel`, or `ming_image`.
 
 ## Troubleshooting
 
-- `No face detected in reference image. Please upload a clear photo with a visible face.`
+- `No face detected in reference image. Use a clear photo with a visible face or disable use_face_crop.`
 
-  Use a clear, front-facing photo with a visible face.
+  Use a clear photo with a visible face, or enable a pre-cropped input with `use_face_crop` turned off.
 
 - `Failed to initialize InsightFace`
 
-  Check that `insightface` and its dependencies installed, and that `models/insightface/buffalo_l/` contains `det_10g.onnx` and `w600k_r50.onnx`.
+  Check that `insightface` and its dependencies installed, and that `models/insightface/models/buffalo_l/` contains `det_10g.onnx` and `w600k_r50.onnx`.
 
-- `PuLID model not found at ...`
+- `Z-Image reference conditioning is planned next but is not implemented in this build.`
 
-  Model auto-download is not implemented. Place the expected `.safetensors` file at the path printed in the warning.
+  Only Flux2 Klein is supported in this build.
 
-- Architecture shows `UNKNOWN`
+- `Unsupported model architecture '...'`
 
-  Detection could not identify the model family. The router falls back to the default prototype adapter and logs a warning.
+  Load a Flux2 Klein checkpoint. Flux1 and other architectures are not supported by this build.

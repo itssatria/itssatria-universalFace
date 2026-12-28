@@ -1,219 +1,114 @@
 """
 Router Module - itssatria-universalFace
-Detects model architecture and routes the face embedding to the prototype adapter
+Detects the diffusion model architecture and builds reference conditioning.
+
+Current support:
+- FLUX2 (Flux.2 Klein): native reference-latent conditioning
+- Z_IMAGE: detected but not implemented yet
 """
-
-import os
-import torch
-from pathlib import Path
-
-# Global cache for adapter models
-_adapter_cache = {}
 
 
 def detect_model_architecture(model):
     """
-    Detect the architecture type of the loaded model
-    
+    Detect the architecture of a ComfyUI model or model patcher
+
     Args:
-        model: ComfyUI MODEL object
-    
+        model: ComfyUI MODEL (ModelPatcher) or BaseModel object
+
     Returns:
-        str: Architecture type ("FLUX", "TRANSFORMER", "SDXL", "SD15", "UNKNOWN")
+        str: Architecture label: "FLUX2", "Z_IMAGE", "FLUX_UNKNOWN", or "UNKNOWN"
     """
-    # Check model type based on common attributes
-    model_type = "UNKNOWN"
-    
-    try:
-        # Check for Flux models
-        if hasattr(model, 'model') and hasattr(model.model, 'diffusion_model'):
-            diff_model = model.model.diffusion_model
-            
-            # Flux uses dual_stream or has specific attributes
-            if hasattr(diff_model, 'double_blocks') or hasattr(diff_model, 'single_blocks'):
-                model_type = "FLUX"
-            elif hasattr(diff_model, 'transformer_blocks'):
-                # Check if it's a transformer-based model (SD3, Qwen, Z-Image)
-                model_type = "TRANSFORMER"
-        
-        # Check for SDXL
-        if hasattr(model, 'model') and hasattr(model.model, 'model_config'):
-            config = model.model.model_config
-            if hasattr(config, 'unet_config'):
-                unet_config = config.unet_config
-                if hasattr(unet_config, 'kwargs'):
-                    # SDXL typically has specific channel counts
-                    if unet_config.kwargs.get('use_linear_projection', False):
-                        model_type = "SDXL"
-                    else:
-                        model_type = "SD15"
-        
-        # Fallback: Check model name/path if available
-        if model_type == "UNKNOWN" and hasattr(model, 'model'):
-            model_str = str(type(model.model)).lower()
-            if 'flux' in model_str:
-                model_type = "FLUX"
-            elif 'sd3' in model_str or 'qwen' in model_str or 'z_image' in model_str:
-                model_type = "TRANSFORMER"
-            elif 'sdxl' in model_str:
-                model_type = "SDXL"
-            elif 'sd15' in model_str or 'sd_15' in model_str:
-                model_type = "SD15"
-    
-    except Exception as e:
-        print(f"[itssatria-universalFace] Warning: Could not detect model architecture: {e}")
-        model_type = "UNKNOWN"
-    
-    return model_type
+    base = getattr(model, "model", model)
+    model_config = getattr(base, "model_config", None)
+    unet_config = getattr(model_config, "unet_config", None) or {}
+
+    image_model = unet_config.get("image_model")
+    if image_model == "flux2":
+        return "FLUX2"
+    if image_model in ("lumina2", "zimage_pixel", "ming_image"):
+        return "Z_IMAGE"
+
+    diffusion_model = getattr(base, "diffusion_model", None)
+    if diffusion_model is None:
+        diffusion_model = getattr(base, "model", None)
+
+    class_name = type(diffusion_model).__name__.lower() if diffusion_model is not None else ""
+    module_name = type(diffusion_model).__module__.lower() if diffusion_model is not None else ""
+    combined = f"{module_name}.{class_name}"
+
+    if "lumina" in combined or "zimage" in combined or "z_image" in combined:
+        return "Z_IMAGE"
+    if "flux" in combined:
+        return "FLUX_UNKNOWN"
+
+    return "UNKNOWN"
 
 
-def load_pulid_model(model_type):
+def _append_conditioning_values(conditioning, values):
+    """Return a copy of a ComfyUI conditioning list with values appended to each entry."""
+    out = []
+    for cond_tensor, cond_dict in conditioning:
+        updated = cond_dict.copy()
+        for key, value in values.items():
+            existing = updated.get(key)
+            if existing is not None:
+                value = existing + value
+            updated[key] = value
+        out.append([cond_tensor, updated])
+    return out
+
+
+def _encode_reference_latent(vae, reference_image):
+    encoded = vae.encode(reference_image)
+    if isinstance(encoded, dict):
+        encoded = encoded.get("samples")
+    if encoded is None:
+        raise RuntimeError("[itssatria-universalFace] VAE encode returned no latent samples")
+    return encoded
+
+
+def build_flux2_klein_conditioning(clip, vae, prompt, reference_image):
+    """Build Flux2 Klein conditioning with the cropped face as a native reference latent."""
+    reference_latent = _encode_reference_latent(vae, reference_image)
+
+    tokens = clip.tokenize(prompt)
+    conditioning = clip.encode_from_tokens_scheduled(tokens)
+    if not conditioning:
+        raise RuntimeError("[itssatria-universalFace] CLIP returned empty conditioning")
+
+    return _append_conditioning_values(
+        conditioning,
+        {"reference_latents": [reference_latent]},
+    )
+
+
+def build_reference_conditioning(model, clip, vae, prompt, reference_image):
     """
-    Load PuLID adapter model based on architecture
-    
+    Build identity-aware conditioning for the detected architecture.
+
     Args:
-        model_type: str, architecture type
-    
-    Returns:
-        Loaded PuLID model or None
-    """
-    cache_key = f"pulid_{model_type.lower()}"
-    
-    if cache_key in _adapter_cache:
-        return _adapter_cache[cache_key]
-    
-    models_dir = Path(__file__).parent / "models" / "pulid"
-    
-    # Determine which model file to load
-    if model_type == "FLUX":
-        model_file = models_dir / "pulid_flux_v0.9.0.safetensors"
-    elif model_type in ["TRANSFORMER", "SDXL", "SD15"]:
-        model_file = models_dir / "pulid_sdxl_v0.9.0.safetensors"
-    else:
-        print(f"[itssatria-universalFace] Warning: No PuLID model available for {model_type}")
-        return None
-    
-    if not model_file.exists():
-        print(f"[itssatria-universalFace] Warning: PuLID model not found at {model_file}")
-        print(f"[itssatria-universalFace] Please download the model manually")
-        return None
-    
-    try:
-        # Load the model using safetensors
-        from safetensors.torch import load_file
-        pulid_model = load_file(str(model_file))
-        
-        # Cache the model
-        _adapter_cache[cache_key] = pulid_model
-        
-        return pulid_model
-    
-    except Exception as e:
-        print(f"[itssatria-universalFace] Error loading PuLID model: {e}")
-        return None
-
-
-def apply_pulid_flux(model, clip, face_embedding, identity_weight):
-    """
-    Prototype adapter for Flux models
-    
-    This placeholder stores the scaled face embedding on the model as
-    `_face_embedding`. It does not inject anything into attention layers.
-    
-    Args:
-        model: ComfyUI MODEL object
+        model: ComfyUI MODEL object (used for architecture detection and passed through)
         clip: ComfyUI CLIP object
-        face_embedding: numpy array, 512-dimensional face embedding
-        identity_weight: float, scaling applied to the face embedding
-    
+        vae: ComfyUI VAE object
+        prompt: generation prompt string
+        reference_image: prepared reference image tensor [1, S, S, 3]
+
     Returns:
-        tuple: (modified_model, modified_conditioning)
+        list: ComfyUI CONDITIONING
     """
-    import copy
-    
-    # Load PuLID model
-    pulid_model = load_pulid_model("FLUX")
-    
-    if pulid_model is None:
-        print("[itssatria-universalFace] Warning: PuLID-Flux not available, returning unmodified model")
-        # Return original model and encode prompt normally
-        conditioning = [[clip.encode(prompt), {}]] if hasattr(clip, 'encode') else None
-        return model, conditioning
-    
-    # Create a copy of the model to avoid modifying the original
-    modified_model = copy.deepcopy(model)
-    
-    # Convert face embedding to tensor
-    face_embedding_tensor = torch.from_numpy(face_embedding).float()
-    
-    # Scale by identity weight
-    face_embedding_tensor = face_embedding_tensor * identity_weight
-    
-    # Move to correct device and dtype
-    device = model.model.diffusion_model.device if hasattr(model.model, 'diffusion_model') else 'cpu'
-    dtype = model.model.diffusion_model.dtype if hasattr(model.model, 'diffusion_model') else torch.float16
-    
-    face_embedding_tensor = face_embedding_tensor.to(device=device, dtype=dtype)
-    
-    # Prototype only: store the embedding on the model for inspection
-    # Attention injection is not implemented yet
-    if not hasattr(modified_model, '_face_embedding'):
-        modified_model._face_embedding = face_embedding_tensor
-    
-    # Encode prompt
-    conditioning = None
-    if hasattr(clip, 'encode'):
-        # This is a simplified encoding - actual implementation would be more complex
-        conditioning = [[clip.encode(""), {}]]
-    
-    return modified_model, conditioning
+    architecture = detect_model_architecture(model)
+    print(f"[itssatria-universalFace] Detected model architecture: {architecture}")
 
+    if architecture == "FLUX2":
+        return build_flux2_klein_conditioning(clip, vae, prompt, reference_image)
 
-def apply_pulid_transformer(model, clip, face_embedding, identity_weight):
-    """
-    Prototype adapter for Transformer models (SD3, Qwen, Z-Image)
-    """
-    # Delegates to the same prototype path as Flux
-    return apply_pulid_flux(model, clip, face_embedding, identity_weight)
+    if architecture == "Z_IMAGE":
+        raise NotImplementedError(
+            "[itssatria-universalFace] Z-Image reference conditioning is planned next "
+            "but is not implemented in this build. Only Flux2 Klein is supported."
+        )
 
-
-def apply_instantid_or_pulid_sdxl(model, clip, face_embedding, identity_weight):
-    """
-    Prototype adapter for SDXL/SD15 models
-    """
-    # Delegates to the same prototype path as Flux
-    return apply_pulid_flux(model, clip, face_embedding, identity_weight)
-
-
-def route_and_inject(model, clip, face_embedding, identity_weight, prompt=""):
-    """
-    Main routing function - detects architecture and runs the prototype adapter
-    
-    Args:
-        model: ComfyUI MODEL object
-        clip: ComfyUI CLIP object
-        face_embedding: numpy array, 512-dimensional face embedding
-        identity_weight: float, scaling applied to the face embedding
-        prompt: str, text prompt (currently unused by the prototype adapter)
-    
-    Returns:
-        tuple: (modified_model, modified_conditioning)
-    """
-    # Detect model architecture
-    model_type = detect_model_architecture(model)
-    
-    print(f"[itssatria-universalFace] Detected model architecture: {model_type}")
-    
-    # Route to the matching prototype adapter
-    if model_type == "FLUX":
-        return apply_pulid_flux(model, clip, face_embedding, identity_weight)
-    
-    elif model_type in ["TRANSFORMER", "SD3", "QWEN", "Z_IMAGE"]:
-        return apply_pulid_transformer(model, clip, face_embedding, identity_weight)
-    
-    elif model_type in ["SDXL", "SD15"]:
-        return apply_instantid_or_pulid_sdxl(model, clip, face_embedding, identity_weight)
-    
-    else:
-        print(f"[itssatria-universalFace] Warning: Unknown model type '{model_type}', using default prototype adapter")
-        return apply_pulid_flux(model, clip, face_embedding, identity_weight)
+    raise ValueError(
+        f"[itssatria-universalFace] Unsupported model architecture '{architecture}'. "
+        "This build supports Flux2 Klein models with image_model 'flux2'."
+    )

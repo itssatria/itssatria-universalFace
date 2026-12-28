@@ -1,0 +1,10 @@
+{
+  "python.analysis.extraPaths": [
+    "."
+  ],
+  "python.analysis.diagnosticSeverityOverrides": {
+    "reportMissingImports": "none",
+    "reportMissingModuleSource": "none",
+    "reportMissingTypeStubs": "none"
+  }
+}
