@@ -11,8 +11,8 @@ class UniversalFacePromptNode:
     """
     ComfyUI node for face identity reference conditioning
 
-    Currently supports Flux2 Klein models through native reference-latent
-    conditioning. Z-Image support is planned next.
+    Supports Flux2 Klein models through native reference-latent conditioning
+    and Z-Image models through the TextEncodeZImageOmni reference path.
     """
 
     @classmethod
@@ -28,16 +28,19 @@ class UniversalFacePromptNode:
                     "tooltip": "Text prompt describing the image you want to generate"
                 }),
                 "model": ("MODEL", {
-                    "tooltip": "Flux2 Klein model (used to detect architecture and passed through)"
+                    "tooltip": "Flux2 Klein or Z-Image model (used to detect architecture and passed through)"
                 }),
                 "clip": ("CLIP", {
-                    "tooltip": "Flux2 Klein text encoder"
+                    "tooltip": "Flux2 Klein or Z-Image text encoder"
                 }),
                 "vae": ("VAE", {
-                    "tooltip": "Flux2 VAE used to encode the reference image"
+                    "tooltip": "VAE matching the model: Flux2 VAE for Flux2 Klein, Flux VAE for Z-Image"
                 }),
             },
             "optional": {
+                "clip_vision": ("CLIP_VISION", {
+                    "tooltip": "Optional SigLIP CLIP vision encoder for Z-Image Omni reference features (ignored by Flux2 Klein)"
+                }),
                 "use_face_crop": ("BOOLEAN", {
                     "default": True,
                     "tooltip": "Detect the largest face with InsightFace and crop around it. Disable for a pre-cropped image."
@@ -72,11 +75,12 @@ class UniversalFacePromptNode:
         model,
         clip,
         vae,
+        clip_vision=None,
         use_face_crop=True,
         crop_margin=0.6,
         reference_size=1024,
     ):
-        print("[itssatria-universalFace] Preparing face reference conditional...")
+        print("[itssatria-universalFace] Preparing face reference conditioning...")
 
         prepared_image = prepare_reference_image(
             reference_image,
@@ -91,6 +95,7 @@ class UniversalFacePromptNode:
             vae=vae,
             prompt=prompt,
             reference_image=prepared_image,
+            clip_vision=clip_vision,
         )
 
         print("[itssatria-universalFace] Reference conditioning ready.")
@@ -102,5 +107,5 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 Klein Reference)"
+    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 / Z-Image Reference)"
 }

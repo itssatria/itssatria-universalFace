@@ -3,7 +3,8 @@ itssatria-universalFace
 Face identity reference conditioning for ComfyUI.
 
 Current status: Flux2 Klein is supported through native reference-latent
-conditioning. Z-Image support is planned next.
+conditioning. Z-Image is supported through reference conditioning matching
+ComfyUI's TextEncodeZImageOmni path.
 """
 
 import os
@@ -20,7 +21,7 @@ NODE_CLASS_MAPPINGS = {
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 Klein Reference)"
+    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 / Z-Image Reference)"
 }
 
 

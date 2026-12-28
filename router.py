@@ -2,10 +2,16 @@
 Router Module - itssatria-universalFace
 Detects the diffusion model architecture and builds reference conditioning.
 
-Current support:
+Supported:
 - FLUX2 (Flux.2 Klein): native reference-latent conditioning
-- Z_IMAGE: detected but not implemented yet
+- Z_IMAGE (Z-Image): reference conditioning matching ComfyUI TextEncodeZImageOmni
 """
+
+ZIMAGE_REFERENCE_PROMPT_TEMPLATE = "<|vision_end|>{}<|im_end|>\n<|im_start|>assistant\n<|vision_start|>"
+ZIMAGE_REFERENCE_EXTRA_PROMPTS = [
+    "<|im_start|>user\n<|vision_start|>",
+    "<|vision_end|><|im_end|>",
+]
 
 
 def detect_model_architecture(model):
@@ -16,7 +22,7 @@ def detect_model_architecture(model):
         model: ComfyUI MODEL (ModelPatcher) or BaseModel object
 
     Returns:
-        str: Architecture label: "FLUX2", "Z_IMAGE", "FLUX_UNKNOWN", or "UNKNOWN"
+        str: Architecture label: "FLUX2", "Z_IMAGE", "ZIMAGE_PIXEL", "FLUX_UNKNOWN", or "UNKNOWN"
     """
     base = getattr(model, "model", model)
     model_config = getattr(base, "model_config", None)
@@ -25,8 +31,10 @@ def detect_model_architecture(model):
     image_model = unet_config.get("image_model")
     if image_model == "flux2":
         return "FLUX2"
-    if image_model in ("lumina2", "zimage_pixel", "ming_image"):
+    if image_model == "lumina2":
         return "Z_IMAGE"
+    if image_model == "zimage_pixel":
+        return "ZIMAGE_PIXEL"
 
     diffusion_model = getattr(base, "diffusion_model", None)
     if diffusion_model is None:
@@ -36,6 +44,8 @@ def detect_model_architecture(model):
     module_name = type(diffusion_model).__module__.lower() if diffusion_model is not None else ""
     combined = f"{module_name}.{class_name}"
 
+    if "pixelspace" in class_name:
+        return "ZIMAGE_PIXEL"
     if "lumina" in combined or "zimage" in combined or "z_image" in combined:
         return "Z_IMAGE"
     if "flux" in combined:
@@ -82,7 +92,41 @@ def build_flux2_klein_conditioning(clip, vae, prompt, reference_image):
     )
 
 
-def build_reference_conditioning(model, clip, vae, prompt, reference_image):
+def build_zimage_conditioning(clip, vae, prompt, reference_image, clip_vision=None):
+    """
+    Build Z-Image conditioning with the cropped face as a reference image.
+
+    Mirrors ComfyUI's TextEncodeZImageOmni path for a single reference image:
+    reference_latents, reference_latents_text_embeds, and optional
+    clip_vision_outputs from a SigLIP vision encoder.
+    """
+    reference_latent = _encode_reference_latent(vae, reference_image)
+
+    tokens = clip.tokenize(prompt, llama_template=ZIMAGE_REFERENCE_PROMPT_TEMPLATE)
+    conditioning = clip.encode_from_tokens_scheduled(tokens)
+    if not conditioning:
+        raise RuntimeError("[itssatria-universalFace] CLIP returned empty conditioning")
+
+    extra_text_embeds = []
+    for extra_prompt in ZIMAGE_REFERENCE_EXTRA_PROMPTS:
+        extra_tokens = clip.tokenize(extra_prompt, llama_template="{}")
+        extra_conditioning = clip.encode_from_tokens_scheduled(extra_tokens)
+        if not extra_conditioning:
+            raise RuntimeError("[itssatria-universalFace] CLIP returned empty reference text conditioning")
+        extra_text_embeds.append(extra_conditioning[0][0])
+
+    values = {
+        "reference_latents": [reference_latent],
+        "reference_latents_text_embeds": extra_text_embeds,
+    }
+
+    if clip_vision is not None:
+        values["clip_vision_outputs"] = [clip_vision.encode_image(reference_image)]
+
+    return _append_conditioning_values(conditioning, values)
+
+
+def build_reference_conditioning(model, clip, vae, prompt, reference_image, clip_vision=None):
     """
     Build identity-aware conditioning for the detected architecture.
 
@@ -92,6 +136,7 @@ def build_reference_conditioning(model, clip, vae, prompt, reference_image):
         vae: ComfyUI VAE object
         prompt: generation prompt string
         reference_image: prepared reference image tensor [1, S, S, 3]
+        clip_vision: optional ComfyUI CLIP_VISION object for Z-Image Omni features
 
     Returns:
         list: ComfyUI CONDITIONING
@@ -103,12 +148,21 @@ def build_reference_conditioning(model, clip, vae, prompt, reference_image):
         return build_flux2_klein_conditioning(clip, vae, prompt, reference_image)
 
     if architecture == "Z_IMAGE":
-        raise NotImplementedError(
-            "[itssatria-universalFace] Z-Image reference conditioning is planned next "
-            "but is not implemented in this build. Only Flux2 Klein is supported."
+        return build_zimage_conditioning(
+            clip=clip,
+            vae=vae,
+            prompt=prompt,
+            reference_image=reference_image,
+            clip_vision=clip_vision,
+        )
+
+    if architecture == "ZIMAGE_PIXEL":
+        raise ValueError(
+            "[itssatria-universalFace] Pixel-space Z-Image variants have no VAE latent path "
+            "and are not supported. Use the latent Z-Image model with image_model 'lumina2'."
         )
 
     raise ValueError(
         f"[itssatria-universalFace] Unsupported model architecture '{architecture}'. "
-        "This build supports Flux2 Klein models with image_model 'flux2'."
+        "Supported: Flux2 Klein (image_model 'flux2') and Z-Image (image_model 'lumina2')."
     )
