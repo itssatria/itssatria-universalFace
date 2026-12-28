@@ -22,9 +22,9 @@ except ModuleNotFoundError:
     sys.modules["torch.nn"] = nn
     sys.modules["torch.nn.functional"] = functional
 
-if "universal_face" not in sys.modules:
-    package = types.ModuleType("universal_face")
+if "rlxds_ultraface" not in sys.modules:
+    package = types.ModuleType("rlxds_ultraface")
     package.__path__ = [str(ROOT)]
-    sys.modules["universal_face"] = package
+    sys.modules["rlxds_ultraface"] = package
 
-from universal_face import face_reader, nodes, router  # noqa: E402, F401
+from rlxds_ultraface import face_reader, nodes, router  # noqa: E402, F401

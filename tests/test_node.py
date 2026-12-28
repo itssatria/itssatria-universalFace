@@ -42,7 +42,7 @@ class FakeClipVision:
 
 class NodeDefinitionTests(unittest.TestCase):
     def test_input_contract(self):
-        schema = nodes.UniversalFacePromptNode.INPUT_TYPES()
+        schema = nodes.RLXDS_UltraFaceNode.INPUT_TYPES()
         required = schema["required"]
         optional = schema["optional"]
         self.assertEqual(
@@ -64,13 +64,13 @@ class NodeDefinitionTests(unittest.TestCase):
         self.assertEqual(optional["reference_size"][1]["default"], 1024)
 
     def test_output_contract_and_mapping(self):
-        cls = nodes.UniversalFacePromptNode
+        cls = nodes.RLXDS_UltraFaceNode
         self.assertEqual(cls.RETURN_TYPES, ("MODEL", "CONDITIONING"))
         self.assertEqual(cls.RETURN_NAMES, ("model", "conditioning"))
         self.assertEqual(cls.FUNCTION, "apply_face_reference")
-        self.assertEqual(cls.CATEGORY, "itssatria/Face")
-        self.assertIn("UniversalFacePromptNode", nodes.NODE_CLASS_MAPPINGS)
-        self.assertIn("UniversalFacePromptNode", nodes.NODE_DISPLAY_NAME_MAPPINGS)
+        self.assertEqual(cls.CATEGORY, "RLXDS/UltraFace")
+        self.assertIn("RLXDS_UltraFaceNode", nodes.NODE_CLASS_MAPPINGS)
+        self.assertIn("RLXDS_UltraFaceNode", nodes.NODE_DISPLAY_NAME_MAPPINGS)
 
 
 class NodeExecutionTests(unittest.TestCase):
@@ -82,7 +82,7 @@ class NodeExecutionTests(unittest.TestCase):
         prepared = "PREPARED_FACE_CROP"
 
         with patch.object(nodes, "prepare_reference_image", return_value=prepared) as prepare:
-            out_model, conditioning = nodes.UniversalFacePromptNode().apply_face_reference(
+            out_model, conditioning = nodes.RLXDS_UltraFaceNode().apply_face_reference(
                 reference_image=reference_image,
                 prompt="portrait",
                 model=model,
@@ -114,7 +114,7 @@ class NodeExecutionTests(unittest.TestCase):
         prepared = "PREPARED_FACE_CROP"
 
         with patch.object(nodes, "prepare_reference_image", return_value=prepared):
-            out_model, conditioning = nodes.UniversalFacePromptNode().apply_face_reference(
+            out_model, conditioning = nodes.RLXDS_UltraFaceNode().apply_face_reference(
                 reference_image=object(),
                 prompt="portrait",
                 model=model,

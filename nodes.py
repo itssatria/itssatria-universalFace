@@ -1,13 +1,13 @@
 """
-Main Node Module - itssatria-universalFace
-Defines the UniversalFacePromptNode for ComfyUI
+Main Node Module - RLXDS_UltraFace
+Defines the RLXDS_UltraFaceNode for ComfyUI
 """
 
 from .face_reader import prepare_reference_image
 from .router import build_reference_conditioning
 
 
-class UniversalFacePromptNode:
+class RLXDS_UltraFaceNode:
     """
     ComfyUI node for face identity reference conditioning
 
@@ -65,7 +65,7 @@ class UniversalFacePromptNode:
     RETURN_TYPES = ("MODEL", "CONDITIONING")
     RETURN_NAMES = ("model", "conditioning")
     FUNCTION = "apply_face_reference"
-    CATEGORY = "itssatria/Face"
+    CATEGORY = "RLXDS/UltraFace"
     OUTPUT_NODE = False
 
     def apply_face_reference(
@@ -80,7 +80,7 @@ class UniversalFacePromptNode:
         crop_margin=0.6,
         reference_size=1024,
     ):
-        print("[itssatria-universalFace] Preparing face reference conditioning...")
+        print("[RLXDS_UltraFace] Preparing face reference conditioning...")
 
         prepared_image = prepare_reference_image(
             reference_image,
@@ -98,14 +98,14 @@ class UniversalFacePromptNode:
             clip_vision=clip_vision,
         )
 
-        print("[itssatria-universalFace] Reference conditioning ready.")
+        print("[RLXDS_UltraFace] Reference conditioning ready.")
         return (model, conditioning)
 
 
 NODE_CLASS_MAPPINGS = {
-    "UniversalFacePromptNode": UniversalFacePromptNode
+    "RLXDS_UltraFaceNode": RLXDS_UltraFaceNode
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 / Z-Image Reference)"
+    "RLXDS_UltraFaceNode": "RLXDS_UltraFace (Flux2 / Z-Image Reference)"
 }

@@ -1,5 +1,5 @@
 """
-Face Reader Module - itssatria-universalFace
+Face Reader Module - RLXDS_UltraFace
 Handles local face detection, reference cropping, and embedding extraction using InsightFace
 """
 
@@ -31,7 +31,7 @@ def get_face_app():
             _face_app.prepare(ctx_id=0, det_size=(640, 640))
 
         except Exception as e:
-            raise RuntimeError(f"[itssatria-universalFace] Failed to initialize InsightFace: {e}")
+            raise RuntimeError(f"[RLXDS_UltraFace] Failed to initialize InsightFace: {e}")
 
     return _face_app
 
@@ -104,15 +104,15 @@ def prepare_reference_image(image_tensor, use_face_crop=True, crop_margin=0.6, r
         PyTorch tensor [1, reference_size, reference_size, 3] on CPU
     """
     if reference_size < 256 or reference_size > 2048 or reference_size % 16 != 0:
-        raise ValueError("[itssatria-universalFace] reference_size must be between 256 and 2048 and divisible by 16")
+        raise ValueError("[RLXDS_UltraFace] reference_size must be between 256 and 2048 and divisible by 16")
 
     image = image_tensor.detach().float().cpu()
     if image.dim() == 4:
         if image.shape[0] < 1:
-            raise ValueError("[itssatria-universalFace] reference_image batch is empty")
+            raise ValueError("[RLXDS_UltraFace] reference_image batch is empty")
         image = image[0]
     elif image.dim() != 3:
-        raise ValueError("[itssatria-universalFace] reference_image must be [B, H, W, C] or [H, W, C]")
+        raise ValueError("[RLXDS_UltraFace] reference_image must be [B, H, W, C] or [H, W, C]")
 
     if image.shape[-1] == 1:
         image = image.repeat(1, 1, 3)
@@ -126,7 +126,7 @@ def prepare_reference_image(image_tensor, use_face_crop=True, crop_margin=0.6, r
         faces = get_face_app().get(image_bgr)
         if not faces:
             raise ValueError(
-                "[itssatria-universalFace] No face detected in reference image. "
+                "[RLXDS_UltraFace] No face detected in reference image. "
                 "Use a clear photo with a visible face or disable use_face_crop."
             )
 
@@ -163,7 +163,7 @@ def extract_face_embedding(image_tensor):
 
     if not faces or len(faces) == 0:
         raise ValueError(
-            "[itssatria-universalFace] No face detected in reference image. "
+            "[RLXDS_UltraFace] No face detected in reference image. "
             "Please upload a clear photo with a visible face."
         )
 

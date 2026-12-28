@@ -1,5 +1,5 @@
 """
-Router Module - itssatria-universalFace
+Router Module - RLXDS_UltraFace
 Detects the diffusion model architecture and builds reference conditioning.
 
 Supported:
@@ -90,7 +90,7 @@ def _encode_reference_latent(vae, reference_image):
     if isinstance(encoded, dict):
         encoded = encoded.get("samples")
     if encoded is None:
-        raise RuntimeError("[itssatria-universalFace] VAE encode returned no latent samples")
+        raise RuntimeError("[RLXDS_UltraFace] VAE encode returned no latent samples")
     return encoded
 
 
@@ -101,7 +101,7 @@ def build_flux2_klein_conditioning(clip, vae, prompt, reference_image):
     tokens = clip.tokenize(prompt)
     conditioning = clip.encode_from_tokens_scheduled(tokens)
     if not conditioning:
-        raise RuntimeError("[itssatria-universalFace] CLIP returned empty conditioning")
+        raise RuntimeError("[RLXDS_UltraFace] CLIP returned empty conditioning")
 
     return _append_conditioning_values(
         conditioning,
@@ -122,14 +122,14 @@ def build_zimage_conditioning(clip, vae, prompt, reference_image, clip_vision=No
     tokens = clip.tokenize(prompt, llama_template=ZIMAGE_REFERENCE_PROMPT_TEMPLATE)
     conditioning = clip.encode_from_tokens_scheduled(tokens)
     if not conditioning:
-        raise RuntimeError("[itssatria-universalFace] CLIP returned empty conditioning")
+        raise RuntimeError("[RLXDS_UltraFace] CLIP returned empty conditioning")
 
     extra_text_embeds = []
     for extra_prompt in ZIMAGE_REFERENCE_EXTRA_PROMPTS:
         extra_tokens = clip.tokenize(extra_prompt, llama_template="{}")
         extra_conditioning = clip.encode_from_tokens_scheduled(extra_tokens)
         if not extra_conditioning:
-            raise RuntimeError("[itssatria-universalFace] CLIP returned empty reference text conditioning")
+            raise RuntimeError("[RLXDS_UltraFace] CLIP returned empty reference text conditioning")
         extra_text_embeds.append(extra_conditioning[0][0])
 
     values = {
@@ -159,7 +159,7 @@ def build_reference_conditioning(model, clip, vae, prompt, reference_image, clip
         list: ComfyUI CONDITIONING
     """
     architecture = detect_model_architecture(model)
-    print(f"[itssatria-universalFace] Detected model architecture: {architecture}")
+    print(f"[RLXDS_UltraFace] Detected model architecture: {architecture}")
 
     if architecture == "FLUX2":
         return build_flux2_klein_conditioning(clip, vae, prompt, reference_image)
@@ -175,23 +175,23 @@ def build_reference_conditioning(model, clip, vae, prompt, reference_image, clip
 
     if architecture == "ZIMAGE_PIXEL":
         raise ValueError(
-            "[itssatria-universalFace] Pixel-space Z-Image variants have no VAE latent path "
+            "[RLXDS_UltraFace] Pixel-space Z-Image variants have no VAE latent path "
             "and are not supported. Use the latent Z-Image model with image_model 'lumina2'."
         )
 
     if architecture == "LUMINA2":
         raise ValueError(
-            "[itssatria-universalFace] Original Lumina 2 models are not Z-Image and are not "
+            "[RLXDS_UltraFace] Original Lumina 2 models are not Z-Image and are not "
             "supported. Use a Z-Image model with z_image_modulation and image_model 'lumina2'."
         )
 
     if architecture == "MING_IMAGE":
         raise ValueError(
-            "[itssatria-universalFace] Ming-Image models are not supported. "
+            "[RLXDS_UltraFace] Ming-Image models are not supported. "
             "Use Flux2 Klein or Z-Image."
         )
 
     raise ValueError(
-        f"[itssatria-universalFace] Unsupported model architecture '{architecture}'. "
+        f"[RLXDS_UltraFace] Unsupported model architecture '{architecture}'. "
         "Supported: Flux2 Klein (image_model 'flux2') and Z-Image (image_model 'lumina2')."
     )

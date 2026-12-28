@@ -1,5 +1,5 @@
 """
-itssatria-universalFace
+RLXDS_UltraFace
 Face identity reference conditioning for ComfyUI.
 
 Current status: Flux2 Klein is supported through native reference-latent
@@ -14,14 +14,14 @@ from pathlib import Path
 # Add current directory to path
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
-from .nodes import UniversalFacePromptNode
+from .nodes import RLXDS_UltraFaceNode
 
 NODE_CLASS_MAPPINGS = {
-    "UniversalFacePromptNode": UniversalFacePromptNode
+    "RLXDS_UltraFaceNode": RLXDS_UltraFaceNode
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
-    "UniversalFacePromptNode": "itssatria - Universal Face (Flux2 / Z-Image Reference)"
+    "RLXDS_UltraFaceNode": "RLXDS_UltraFace (Flux2 / Z-Image Reference)"
 }
 
 
@@ -37,7 +37,7 @@ def setup_model_dirs():
     missing = [path for path in expected if not path.exists()]
     if missing:
         print(
-            "[itssatria-universalFace] Model auto-download is not implemented. "
+            "[RLXDS_UltraFace] Model auto-download is not implemented. "
             "Place InsightFace buffalo_l files under models/insightface/models/buffalo_l/. Missing: "
             + ", ".join(path.name for path in missing)
         )
@@ -47,6 +47,6 @@ def setup_model_dirs():
 try:
     setup_model_dirs()
 except Exception as e:
-    print(f"[itssatria-universalFace] Model setup warning: {e}")
+    print(f"[RLXDS_UltraFace] Model setup warning: {e}")
 
 __all__ = ['NODE_CLASS_MAPPINGS', 'NODE_DISPLAY_NAME_MAPPINGS']

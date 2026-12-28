@@ -1,4 +1,4 @@
-# itssatria-universalFace
+# RLXDS_UltraFace
 
 Face identity reference conditioning for ComfyUI.
 
@@ -42,13 +42,13 @@ Not implemented:
 
    ```bash
    cd ComfyUI/custom_nodes/
-   pip install -r itssatria-universalFace/requirements.txt
+   pip install -r RLXDS_UltraFace/requirements.txt
    ```
 
 3. Place the InsightFace `buffalo_l` files manually. Auto-download is not implemented.
 
    ```text
-   itssatria-universalFace/models/insightface/models/buffalo_l/
+   RLXDS_UltraFace/models/insightface/models/buffalo_l/
    ```
 
    Required files in that folder:
@@ -64,7 +64,7 @@ Not implemented:
 
 ## Usage
 
-Add the node `itssatria - Universal Face (Flux2 / Z-Image Reference)` from the `itssatria/Face` category.
+Add the node `RLXDS_UltraFace (Flux2 / Z-Image Reference)` from the `RLXDS/UltraFace` category.
 
 Required inputs:
 
@@ -97,7 +97,7 @@ Wire the `conditioning` output to the positive conditioning input of the sampler
 | File | Responsibility |
 | --- | --- |
 | `__init__.py` | Registers the node and creates the local InsightFace model folder. |
-| `nodes.py` | Defines `UniversalFacePromptNode` and its inputs and outputs. |
+| `nodes.py` | Defines `RLXDS_UltraFaceNode` and its inputs and outputs. |
 | `face_reader.py` | Loads InsightFace `buffalo_l`, detects faces, crops the reference image, and keeps the embedding helpers. |
 | `router.py` | Detects the model architecture and builds Flux2 Klein or Z-Image reference conditioning. |
 
