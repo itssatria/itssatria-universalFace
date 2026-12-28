@@ -5,6 +5,11 @@ Detects the diffusion model architecture and builds reference conditioning.
 Supported:
 - FLUX2 (Flux.2 Klein): native reference-latent conditioning
 - Z_IMAGE (Z-Image): reference conditioning matching ComfyUI TextEncodeZImageOmni
+
+Detected but rejected:
+- LUMINA2: original Lumina 2, which uses a different text encoder and model config
+- ZIMAGE_PIXEL: pixel-space Z-Image, which has no VAE latent path
+- MING_IMAGE: Ming-Image, which uses ref_frames instead of reference_latents
 """
 
 ZIMAGE_REFERENCE_PROMPT_TEMPLATE = "<|vision_end|>{}<|im_end|>\n<|im_start|>assistant\n<|vision_start|>"
@@ -22,7 +27,9 @@ def detect_model_architecture(model):
         model: ComfyUI MODEL (ModelPatcher) or BaseModel object
 
     Returns:
-        str: Architecture label: "FLUX2", "Z_IMAGE", "ZIMAGE_PIXEL", "FLUX_UNKNOWN", or "UNKNOWN"
+        str: Architecture label. Supported labels are "FLUX2" and "Z_IMAGE".
+        Other labels are "LUMINA2", "ZIMAGE_PIXEL", "MING_IMAGE", "FLUX_UNKNOWN",
+        or "UNKNOWN".
     """
     base = getattr(model, "model", model)
     model_config = getattr(base, "model_config", None)
@@ -32,9 +39,13 @@ def detect_model_architecture(model):
     if image_model == "flux2":
         return "FLUX2"
     if image_model == "lumina2":
-        return "Z_IMAGE"
+        if unet_config.get("z_image_modulation") or unet_config.get("dim") == 3840:
+            return "Z_IMAGE"
+        return "LUMINA2"
     if image_model == "zimage_pixel":
         return "ZIMAGE_PIXEL"
+    if image_model == "ming_image":
+        return "MING_IMAGE"
 
     diffusion_model = getattr(base, "diffusion_model", None)
     if diffusion_model is None:
@@ -46,8 +57,14 @@ def detect_model_architecture(model):
 
     if "pixelspace" in class_name:
         return "ZIMAGE_PIXEL"
+    if "mingimage" in class_name:
+        return "MING_IMAGE"
     if "lumina" in combined or "zimage" in combined or "z_image" in combined:
-        return "Z_IMAGE"
+        has_omni_features = (
+            getattr(diffusion_model, "siglip_embedder", None) is not None
+            or getattr(diffusion_model, "pad_tokens_multiple", None) is not None
+        )
+        return "Z_IMAGE" if has_omni_features else "LUMINA2"
     if "flux" in combined:
         return "FLUX_UNKNOWN"
 
@@ -160,6 +177,18 @@ def build_reference_conditioning(model, clip, vae, prompt, reference_image, clip
         raise ValueError(
             "[itssatria-universalFace] Pixel-space Z-Image variants have no VAE latent path "
             "and are not supported. Use the latent Z-Image model with image_model 'lumina2'."
+        )
+
+    if architecture == "LUMINA2":
+        raise ValueError(
+            "[itssatria-universalFace] Original Lumina 2 models are not Z-Image and are not "
+            "supported. Use a Z-Image model with z_image_modulation and image_model 'lumina2'."
+        )
+
+    if architecture == "MING_IMAGE":
+        raise ValueError(
+            "[itssatria-universalFace] Ming-Image models are not supported. "
+            "Use Flux2 Klein or Z-Image."
         )
 
     raise ValueError(

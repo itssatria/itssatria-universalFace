@@ -4,7 +4,7 @@ Face identity reference conditioning for ComfyUI.
 
 **Status: Flux2 Klein and Z-Image reference paths implemented.** The node crops the reference face and attaches it to conditioning using the model's native reference mechanism. It does not train or inject a separate face embedding adapter. Identity quality depends on the target model's reference conditioning. These paths were written against the ComfyUI Flux2 and Z-Image implementations but have not been run end to end in this repository yet.
 
-[Status](#status) | [Installation](#installation) | [Usage](#usage) | [Architecture](#architecture) | [Troubleshooting](#troubleshooting)
+[Status](#status) | [Installation](#installation) | [Usage](#usage) | [Architecture](#architecture) | [Tests](#tests) | [Troubleshooting](#troubleshooting)
 
 ## Status
 
@@ -104,8 +104,20 @@ Wire the `conditioning` output to the positive conditioning input of the sampler
 Architecture detection reads `model.model.model_config.unet_config["image_model"]`:
 
 - `flux2`: Flux2 Klein path.
-- `lumina2`: Z-Image path.
-- `zimage_pixel`: detected and rejected with a clear error because it has no VAE latent path.
+- `lumina2` with `z_image_modulation` or `dim` set to 3840: Z-Image path.
+- `lumina2` without those Z-Image fields: original Lumina 2, detected and rejected because it uses a different text encoder and model config.
+- `zimage_pixel`: detected and rejected because it has no VAE latent path.
+- `ming_image`: detected and rejected because it uses `ref_frames` instead of `reference_latents`.
+
+## Tests
+
+Run the unit tests from the repository root:
+
+```bash
+python -m unittest discover -v
+```
+
+The tests use mocked ComfyUI objects, so most of them run without a ComfyUI runtime or model weights. One resize test runs only when `torch` is installed. These tests cover architecture detection, conditioning construction, node wiring, and face crop helpers. They do not replace an end-to-end test inside ComfyUI.
 
 ## Troubleshooting
 
@@ -121,6 +133,14 @@ Architecture detection reads `model.model.model_config.unet_config["image_model"
 
   Use the latent Z-Image model with `image_model` value `lumina2`.
 
+- `Original Lumina 2 models are not Z-Image and are not supported.`
+
+  Use a Z-Image checkpoint, which reports `image_model` `lumina2` with Z-Image config fields.
+
+- `Ming-Image models are not supported.`
+
+  Use Flux2 Klein or Z-Image.
+
 - `Unsupported model architecture '...'`
 
-  Load a Flux2 Klein or Z-Image model. Flux1 and other architectures are not supported by this build.
+  Load a Flux2 Klein or Z-Image model. Flux1, Lumina 2, Ming-Image, and other architectures are not supported by this build.
